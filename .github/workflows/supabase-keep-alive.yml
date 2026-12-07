@@ -1,0 +1,34 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    - cron: '0 2 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  keep-alive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Vercel Keep-Alive Endpoint or Supabase Database
+        env:
+          APP_KEEP_ALIVE_URL: ${{ secrets.APP_KEEP_ALIVE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -n "$APP_KEEP_ALIVE_URL" ]; then
+            echo "Pinging Vercel keep-alive endpoint..."
+            if [ -n "$CRON_SECRET" ]; then
+              curl --fail --silent --show-error --max-time 30 \
+                -H "Authorization: Bearer $CRON_SECRET" \
+                "$APP_KEEP_ALIVE_URL"
+            else
+              curl --fail --silent --show-error --max-time 30 \
+                "$APP_KEEP_ALIVE_URL"
+            fi
+            echo ""
+          elif [ -n "$SUPABASE_DB_URL" ]; then
+            echo "Pinging Supabase PostgreSQL directly..."
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -c "SELECT bo_id FROM branch_offices LIMIT 1;"
+          else
+            echo "::notice::Tambahkan secret APP_KEEP_ALIVE_URL atau SUPABASE_DB_URL di GitHub Repository Secrets untuk mengaktifkan ping otomatis."
+          fi
