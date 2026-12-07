@@ -1,16 +1,22 @@
 {
     "version": 2,
     "framework": null,
+    "installCommand": "npm install && npm run build",
     "buildCommand": "npm run build",
     "outputDirectory": "public",
     "functions": {
-        "api/index.php": {
+        "api/*.php": {
             "runtime": "vercel-php@0.7.4"
         }
     },
     "routes": [
         {
-            "handle": "filesystem"
+            "src": "/build/(.*)",
+            "dest": "/build/$1"
+        },
+        {
+            "src": "/(favicon\\.ico|favicon\\.svg|robots\\.txt)",
+            "dest": "/$1"
         },
         {
             "src": "/(.*)",
