@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Http\Controllers\Api\StatusReportController;
 use App\Models\School;
 use App\Models\SchoolStageReport;
 use Carbon\Carbon;
@@ -9,38 +10,6 @@ use Illuminate\Database\Seeder;
 
 class SchoolSeeder extends Seeder
 {
-    /**
-     * Stage definitions matching the frontend 6-stage pipeline.
-     *
-     * @var array<int, array{key: string, subKeys: array<int, string>}>
-     */
-    private const STAGES = [
-        [
-            'key' => 'proposal',
-            'subKeys' => ['proposal_susun', 'proposal_serah', 'proposal_terima'],
-        ],
-        [
-            'key' => 'rab',
-            'subKeys' => ['rab_draft', 'rab_review', 'rab_approval'],
-        ],
-        [
-            'key' => 'po',
-            'subKeys' => ['po_pembuatan', 'po_penyerahan', 'po_diterima'],
-        ],
-        [
-            'key' => 'pelaksanaan',
-            'subKeys' => ['pelaksanaan_persiapan', 'pelaksanaan_pengerjaan'],
-        ],
-        [
-            'key' => 'pengiriman',
-            'subKeys' => ['kirim_packing', 'kirim_jalan', 'kirim_tiba'],
-        ],
-        [
-            'key' => 'bast',
-            'subKeys' => ['bast_periksa', 'bast_ttd', 'bast_arsip'],
-        ],
-    ];
-
     /**
      * Run the database seeds.
      */
@@ -252,7 +221,10 @@ class SchoolSeeder extends Seeder
 
             $base = Carbon::parse($item['baseDate']);
 
-            foreach (self::STAGES as $index => $stage) {
+            $stageKeys = array_keys(StatusReportController::STAGE_SUB_STEPS);
+
+            foreach ($stageKeys as $index => $stageKey) {
+                $subLabels = array_values(StatusReportController::STAGE_SUB_STEPS[$stageKey]);
                 $stepNum = $index + 1;
                 $startDate = $base->copy()->addDays($index * 6)->toDateString();
                 $endDate = $base->copy()->addDays($index * 6 + 4)->toDateString();
@@ -280,21 +252,21 @@ class SchoolSeeder extends Seeder
                 }
 
                 $subSteps = [];
-                foreach ($stage['subKeys'] as $subIdx => $subKey) {
+                foreach ($subLabels as $subIdx => $subLabel) {
                     if ($status === 'selesai') {
-                        $subSteps[$subKey] = 'selesai';
+                        $subSteps[$subLabel] = 'selesai';
                     } elseif ($status === 'proses') {
-                        $subSteps[$subKey] = $subIdx === 0 ? 'selesai' : ($subIdx === 1 ? 'proses' : 'belum_mulai');
+                        $subSteps[$subLabel] = $subIdx === 0 ? 'selesai' : ($subIdx === 1 ? 'proses' : 'belum_mulai');
                     } elseif ($status === 'kendala') {
-                        $subSteps[$subKey] = $subIdx === 0 ? 'selesai' : ($subIdx === 1 ? 'kendala' : 'belum_mulai');
+                        $subSteps[$subLabel] = $subIdx === 0 ? 'selesai' : ($subIdx === 1 ? 'kendala' : 'belum_mulai');
                     } else {
-                        $subSteps[$subKey] = 'belum_mulai';
+                        $subSteps[$subLabel] = 'belum_mulai';
                     }
                 }
 
                 SchoolStageReport::query()->create([
                     'school_id' => $school->id,
-                    'stage_key' => $stage['key'],
+                    'stage_key' => $stageKey,
                     'status' => $status,
                     'tanggal_mulai' => $tanggalMulai,
                     'tanggal_selesai' => $tanggalSelesai,

@@ -24,17 +24,40 @@ class StatusReportController extends Controller
     private const CACHE_TTL_SECONDS = 3600;
 
     /**
-     * Stage definitions and sub-step keys.
+     * Stage definitions mapping legacy snake_case sub-step keys to UI display labels.
      *
-     * @var array<string, array<int, string>>
+     * @var array<string, array<string, string>>
      */
-    private const STAGE_MAP = [
-        'proposal' => ['proposal_susun', 'proposal_serah', 'proposal_terima'],
-        'rab' => ['rab_draft', 'rab_review', 'rab_approval'],
-        'po' => ['po_pembuatan', 'po_penyerahan', 'po_diterima'],
-        'pelaksanaan' => ['pelaksanaan_persiapan', 'pelaksanaan_pengerjaan'],
-        'pengiriman' => ['kirim_packing', 'kirim_jalan', 'kirim_tiba'],
-        'bast' => ['bast_periksa', 'bast_ttd', 'bast_arsip'],
+    public const STAGE_SUB_STEPS = [
+        'proposal' => [
+            'proposal_susun' => 'Penyusunan Dokumen Proposal',
+            'proposal_serah' => 'Penyerahan Proposal ke Sekolah',
+            'proposal_terima' => 'Proposal Diterima & Disetujui Sekolah',
+        ],
+        'rab' => [
+            'rab_draft' => 'Perhitungan & Penyusunan Draft RAB',
+            'rab_review' => 'Review & Verifikasi RAB oleh BM',
+            'rab_approval' => 'Persetujuan (Approval) Final RAB',
+        ],
+        'po' => [
+            'po_pembuatan' => 'Pembuatan PO',
+            'po_penyerahan' => 'Penyerahan PO ke Sekolah',
+            'po_diterima' => 'PO Diterima dari Sekolah',
+        ],
+        'pelaksanaan' => [
+            'pelaksanaan_persiapan' => 'Persiapan Unit',
+            'pelaksanaan_pengerjaan' => 'Pengerjaan Unit',
+        ],
+        'pengiriman' => [
+            'kirim_packing' => 'Packing & Penjadwalan Armada',
+            'kirim_jalan' => 'Dalam Perjalanan Menuju Sekolah',
+            'kirim_tiba' => 'Barang Tiba di Lokasi Sekolah',
+        ],
+        'bast' => [
+            'bast_periksa' => 'Pemeriksaan Akhir Bersama Pihak Sekolah',
+            'bast_ttd' => 'Penandatanganan BAST oleh Relasi (Sekolah)',
+            'bast_arsip' => 'Serah Terima Selesai & Arsip Final',
+        ],
     ];
 
     /**
@@ -120,9 +143,7 @@ class StatusReportController extends Controller
                 'last_reported_at' => now()->toDateString(),
             ]);
 
-            foreach (self::STAGE_MAP as $stageKey => $subKeys) {
-                $subSteps = array_fill_keys($subKeys, 'belum_mulai');
-
+            foreach (array_keys(self::STAGE_SUB_STEPS) as $stageKey) {
                 SchoolStageReport::query()->create([
                     'school_id' => $school->id,
                     'stage_key' => $stageKey,
@@ -130,7 +151,7 @@ class StatusReportController extends Controller
                     'tanggal_mulai' => null,
                     'tanggal_selesai' => null,
                     'catatan' => '',
-                    'sub_steps' => $subSteps,
+                    'sub_steps' => self::normalizeSubSteps($stageKey, []),
                 ]);
             }
 
@@ -149,7 +170,7 @@ class StatusReportController extends Controller
      */
     public function updateStage(UpdateSchoolStageRequest $request, School $school, string $stageKey): JsonResponse
     {
-        if (! array_key_exists($stageKey, self::STAGE_MAP)) {
+        if (! array_key_exists($stageKey, self::STAGE_SUB_STEPS)) {
             return response()->json([
                 'message' => 'Tahapan progres tidak valid.',
             ], 422);
@@ -158,13 +179,7 @@ class StatusReportController extends Controller
         $validated = $request->validated();
 
         DB::transaction(function () use ($school, $stageKey, $validated): void {
-            $allowedSubKeys = self::STAGE_MAP[$stageKey];
-            $incomingSubSteps = $validated['sub_steps'] ?? [];
-            $normalizedSubSteps = [];
-
-            foreach ($allowedSubKeys as $subKey) {
-                $normalizedSubSteps[$subKey] = $incomingSubSteps[$subKey] ?? 'belum_mulai';
-            }
+            $normalizedSubSteps = self::normalizeSubSteps($stageKey, $validated['sub_steps'] ?? []);
 
             SchoolStageReport::query()->updateOrCreate(
                 [
@@ -202,16 +217,15 @@ class StatusReportController extends Controller
         $reportsByKey = $school->stageReports->keyBy('stage_key');
         $stages = [];
 
-        foreach (self::STAGE_MAP as $stageKey => $subKeys) {
+        foreach (array_keys(self::STAGE_SUB_STEPS) as $stageKey) {
             $report = $reportsByKey->get($stageKey);
-            $defaultSubs = array_fill_keys($subKeys, 'belum_mulai');
 
             $stages[$stageKey] = [
                 'status' => $report?->status ?? 'belum_mulai',
                 'tanggalMulai' => $report?->tanggal_mulai?->format('Y-m-d') ?? '',
                 'tanggalSelesai' => $report?->tanggal_selesai?->format('Y-m-d') ?? '',
                 'catatan' => $report?->catatan ?? '',
-                'subSteps' => array_merge($defaultSubs, $report?->sub_steps ?? []),
+                'subSteps' => self::normalizeSubSteps($stageKey, $report?->sub_steps ?? []),
             ];
         }
 
@@ -338,11 +352,10 @@ class StatusReportController extends Controller
             if (is_array($rawReports)) {
                 foreach ($rawReports as $report) {
                     $stageKey = $report['stage_key'] ?? '';
-                    if ($stageKey === '' || ! isset(self::STAGE_MAP[$stageKey])) {
+                    if ($stageKey === '' || ! isset(self::STAGE_SUB_STEPS[$stageKey])) {
                         continue;
                     }
 
-                    $defaultSubs = array_fill_keys(self::STAGE_MAP[$stageKey], 'belum_mulai');
                     $subSteps = is_array($report['sub_steps'] ?? null) ? $report['sub_steps'] : [];
 
                     $stages[$stageKey] = [
@@ -350,7 +363,7 @@ class StatusReportController extends Controller
                         'tanggalMulai' => $report['tanggal_mulai'] ?? '',
                         'tanggalSelesai' => $report['tanggal_selesai'] ?? '',
                         'catatan' => $report['catatan'] ?? '',
-                        'subSteps' => array_merge($defaultSubs, $subSteps),
+                        'subSteps' => self::normalizeSubSteps($stageKey, $subSteps),
                     ];
                 }
             }
@@ -373,6 +386,26 @@ class StatusReportController extends Controller
         }
 
         return $formatted;
+    }
+
+    /**
+     * Normalize sub-step statuses for a stage into canonical display labels (or legacy keys on rollback).
+     *
+     * @param  array<string, mixed>  $rawSubSteps
+     * @return array<string, string>
+     */
+    public static function normalizeSubSteps(string $stageKey, array $rawSubSteps, bool $toLegacy = false): array
+    {
+        $mapping = self::STAGE_SUB_STEPS[$stageKey] ?? [];
+        $normalized = [];
+
+        foreach ($mapping as $legacyKey => $displayLabel) {
+            $value = $rawSubSteps[$displayLabel] ?? $rawSubSteps[$legacyKey] ?? 'belum_mulai';
+            $targetKey = $toLegacy ? $legacyKey : $displayLabel;
+            $normalized[$targetKey] = is_string($value) && $value !== '' ? $value : 'belum_mulai';
+        }
+
+        return $normalized;
     }
 
     /**
