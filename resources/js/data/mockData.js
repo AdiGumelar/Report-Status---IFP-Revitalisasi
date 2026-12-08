@@ -60,9 +60,9 @@ export const MILESTONES = [
         shortTitle: 'Proposal',
         icon: 'bi-file-earmark-text',
         subSteps: [
-            { key: 'proposal_susun', label: 'Penyusunan Dokumen Proposal' },
-            { key: 'proposal_serah', label: 'Penyerahan Proposal ke Sekolah' },
-            { key: 'proposal_terima', label: 'Proposal Diterima & Disetujui Sekolah' },
+            { key: 'Penyusunan Dokumen Proposal', label: 'Penyusunan Dokumen Proposal' },
+            { key: 'Penyerahan Proposal ke Sekolah', label: 'Penyerahan Proposal ke Sekolah' },
+            { key: 'Proposal Diterima & Disetujui Sekolah', label: 'Proposal Diterima & Disetujui Sekolah' },
         ],
     },
     {
@@ -72,9 +72,9 @@ export const MILESTONES = [
         shortTitle: 'RAB',
         icon: 'bi-calculator',
         subSteps: [
-            { key: 'rab_draft', label: 'Perhitungan & Penyusunan Draft RAB' },
-            { key: 'rab_review', label: 'Review & Verifikasi RAB oleh BM' },
-            { key: 'rab_approval', label: 'Persetujuan (Approval) Final RAB' },
+            { key: 'Perhitungan & Penyusunan Draft RAB', label: 'Perhitungan & Penyusunan Draft RAB' },
+            { key: 'Review & Verifikasi RAB oleh BM', label: 'Review & Verifikasi RAB oleh BM' },
+            { key: 'Persetujuan (Approval) Final RAB', label: 'Persetujuan (Approval) Final RAB' },
         ],
     },
     {
@@ -84,9 +84,9 @@ export const MILESTONES = [
         shortTitle: 'PO',
         icon: 'bi-file-earmark-check',
         subSteps: [
-            { key: 'po_pembuatan', label: 'Pembuatan PO' },
-            { key: 'po_penyerahan', label: 'Penyerahan PO ke Sekolah' },
-            { key: 'po_diterima', label: 'PO Diterima dari Sekolah' },
+            { key: 'Pembuatan PO', label: 'Pembuatan PO' },
+            { key: 'Penyerahan PO ke Sekolah', label: 'Penyerahan PO ke Sekolah' },
+            { key: 'PO Diterima dari Sekolah', label: 'PO Diterima dari Sekolah' },
         ],
     },
     {
@@ -96,8 +96,8 @@ export const MILESTONES = [
         shortTitle: 'Pelaksanaan',
         icon: 'bi-tools',
         subSteps: [
-            { key: 'pelaksanaan_persiapan', label: 'Persiapan Unit' },
-            { key: 'pelaksanaan_pengerjaan', label: 'Pengerjaan Unit' },
+            { key: 'Persiapan Unit', label: 'Persiapan Unit' },
+            { key: 'Pengerjaan Unit', label: 'Pengerjaan Unit' },
         ],
     },
     {
@@ -107,9 +107,9 @@ export const MILESTONES = [
         shortTitle: 'Pengiriman',
         icon: 'bi-truck',
         subSteps: [
-            { key: 'kirim_packing', label: 'Packing & Penjadwalan Armada' },
-            { key: 'kirim_jalan', label: 'Dalam Perjalanan Menuju Sekolah' },
-            { key: 'kirim_tiba', label: 'Barang Tiba di Lokasi Sekolah' },
+            { key: 'Packing & Penjadwalan Armada', label: 'Packing & Penjadwalan Armada' },
+            { key: 'Dalam Perjalanan Menuju Sekolah', label: 'Dalam Perjalanan Menuju Sekolah' },
+            { key: 'Barang Tiba di Lokasi Sekolah', label: 'Barang Tiba di Lokasi Sekolah' },
         ],
     },
     {
@@ -119,9 +119,9 @@ export const MILESTONES = [
         shortTitle: 'Diterima (BAST)',
         icon: 'bi-patch-check',
         subSteps: [
-            { key: 'bast_periksa', label: 'Pemeriksaan Akhir Bersama Pihak Sekolah' },
-            { key: 'bast_ttd', label: 'Penandatanganan BAST oleh Relasi (Sekolah)' },
-            { key: 'bast_arsip', label: 'Serah Terima Selesai & Arsip Final' },
+            { key: 'Pemeriksaan Akhir Bersama Pihak Sekolah', label: 'Pemeriksaan Akhir Bersama Pihak Sekolah' },
+            { key: 'Penandatanganan BAST oleh Relasi (Sekolah)', label: 'Penandatanganan BAST oleh Relasi (Sekolah)' },
+            { key: 'Serah Terima Selesai & Arsip Final', label: 'Serah Terima Selesai & Arsip Final' },
         ],
     },
 ];
