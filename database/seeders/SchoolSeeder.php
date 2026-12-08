@@ -222,6 +222,7 @@ class SchoolSeeder extends Seeder
             $base = Carbon::parse($item['baseDate']);
 
             $stageKeys = array_keys(StatusReportController::STAGE_SUB_STEPS);
+            $stagesPayload = [];
 
             foreach ($stageKeys as $index => $stageKey) {
                 $subLabels = array_values(StatusReportController::STAGE_SUB_STEPS[$stageKey]);
@@ -264,14 +265,30 @@ class SchoolSeeder extends Seeder
                     }
                 }
 
+                $entry = StatusReportController::buildSparseStageEntry(
+                    $stageKey,
+                    $status,
+                    $tanggalMulai,
+                    $tanggalSelesai,
+                    $catatan,
+                    $subSteps
+                );
+
+                if ($entry !== null) {
+                    $stagesPayload[$stageKey] = $entry;
+                }
+            }
+
+            if ($stagesPayload !== []) {
+                $summary = StatusReportController::summarizeSchoolStages($stagesPayload);
+
                 SchoolStageReport::query()->create([
                     'school_id' => $school->id,
-                    'stage_key' => $stageKey,
-                    'status' => $status,
-                    'tanggal_mulai' => $tanggalMulai,
-                    'tanggal_selesai' => $tanggalSelesai,
-                    'catatan' => $catatan,
-                    'sub_steps' => $subSteps,
+                    'status' => $summary['status'],
+                    'tanggal_mulai' => $summary['tanggal_mulai'],
+                    'tanggal_selesai' => $summary['tanggal_selesai'],
+                    'catatan' => $summary['catatan'],
+                    'sub_steps' => $stagesPayload,
                 ]);
             }
         }

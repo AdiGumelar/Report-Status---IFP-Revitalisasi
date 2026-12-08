@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'school_id',
-    'stage_key',
     'status',
     'tanggal_mulai',
     'tanggal_selesai',

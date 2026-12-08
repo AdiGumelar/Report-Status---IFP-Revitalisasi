@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'code',
@@ -43,10 +43,10 @@ class School extends Model
     }
 
     /**
-     * Get the stage reports for this school.
+     * Get the consolidated stage report for this school.
      */
-    public function stageReports(): HasMany
+    public function stageReport(): HasOne
     {
-        return $this->hasMany(SchoolStageReport::class);
+        return $this->hasOne(SchoolStageReport::class);
     }
 }
