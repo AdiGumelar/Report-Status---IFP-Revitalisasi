@@ -275,11 +275,12 @@ class ImportSchoolsFromXlsx extends Command
             ];
         }
 
-        // Format B fallback: [No, AM, Nama AM, Kode BO, Nama BO, Kabupaten/Kota, Kecamatan, NPSN, Nama Sekolah]
+        // Format B fallback: [No, AM, Nama AM, Kode BO, Nama BO, Kabupaten/Kota, Kecamatan, NPSN, Nama Sekolah, Jenjang?]
         $shiftedBo = strtoupper(trim($cells[3] ?? ''));
         if ($shiftedBo !== '' && isset($knownBos[$shiftedBo])) {
             $kota = $this->nullableSlice($cells[5] ?? '', 120);
             $inferredProvinsi = $kota !== null ? ($kotaToProvinsi[strtolower($kota)] ?? null) : null;
+            $jenjangIdx = $headerMap['jenjang'] ?? 9;
 
             return [
                 'bo_id' => $shiftedBo,
@@ -289,7 +290,7 @@ class ImportSchoolsFromXlsx extends Command
                 'kota' => $kota,
                 'kecamatan' => $this->nullableSlice($cells[6] ?? '', 120),
                 'desa' => null,
-                'jenjang' => null,
+                'jenjang' => $this->nullableSlice($cells[$jenjangIdx] ?? '', 32),
             ];
         }
 
