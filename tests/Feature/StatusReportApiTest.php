@@ -173,19 +173,19 @@ class StatusReportApiTest extends TestCase
 
         $this->assertDatabaseHas('school_stage_reports', [
             'school_id' => $school->id,
-            'stage_key' => 'po',
         ]);
 
         $savedReport = SchoolStageReport::query()
             ->where('school_id', $school->id)
-            ->where('stage_key', 'po')
             ->firstOrFail();
 
+        $this->assertSame(1, SchoolStageReport::query()->where('school_id', $school->id)->count());
+        $this->assertSame('selesai', $savedReport->sub_steps['po']['status'] ?? null);
         $this->assertSame([
             'Pembuatan PO' => 'selesai',
             'Penyerahan PO ke Sekolah' => 'selesai',
             'PO Diterima dari Sekolah' => 'selesai',
-        ], $savedReport->sub_steps);
+        ], $savedReport->sub_steps['po']['sub_steps'] ?? null);
 
         $slimList = $this->getJson("/api/schools?program={$school->program}&bo_id={$school->bo_id}");
         $slimList->assertStatus(200);
@@ -196,7 +196,7 @@ class StatusReportApiTest extends TestCase
         $this->assertSame('selesai', $updatedInList['stages']['po']['subSteps']['PO Diterima dari Sekolah']);
         $this->assertStringContainsString('"stages":{}', (string) $slimList->getContent());
 
-        // Legacy snake_case sub_steps keys remain backward-compatible and normalize to display labels.
+        // Legacy snake_case sub_steps keys remain backward-compatible and merge into the same 1 row per school.
         $legacyResponse = $this->putJson("/api/schools/{$school->id}/stages/proposal", [
             'status' => 'proses',
             'tanggal_mulai' => '2026-12-06',
@@ -215,6 +215,12 @@ class StatusReportApiTest extends TestCase
             'Penyerahan Proposal ke Sekolah' => 'proses',
             'Proposal Diterima & Disetujui Sekolah' => 'belum_mulai',
         ], $legacyResponse->json('school.stages.proposal.subSteps'));
+
+        $this->assertSame(1, SchoolStageReport::query()->where('school_id', $school->id)->count());
+        $savedReport->refresh();
+        $this->assertSame('proses', $savedReport->status);
+        $this->assertArrayHasKey('proposal', $savedReport->sub_steps);
+        $this->assertArrayHasKey('po', $savedReport->sub_steps);
     }
 
     public function test_supabase_health_endpoint_pings_database_and_enforces_token_when_configured(): void
