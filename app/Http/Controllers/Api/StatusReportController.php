@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreSchoolRequest;
-use App\Http\Requests\UpdateSchoolStageRequest;
+use App\Http\Requests\UpdateSchoolReportRequest;
 use App\Models\School;
 use App\Models\SchoolStageReport;
 use Illuminate\Http\JsonResponse;
@@ -12,7 +12,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use stdClass;
 use Throwable;
 
 class StatusReportController extends Controller
@@ -24,41 +23,25 @@ class StatusReportController extends Controller
     private const CACHE_TTL_SECONDS = 3600;
 
     /**
-     * Stage definitions mapping legacy snake_case sub-step keys to UI display labels.
+     * Canonical 6 BO monitoring questions stored directly as JSON keys in school_stage_reports.sub_steps.
      *
-     * @var array<string, array<string, string>>
+     * @var array<int, string>
      */
-    public const STAGE_SUB_STEPS = [
-        'proposal' => [
-            'proposal_susun' => 'Penyusunan Dokumen Proposal',
-            'proposal_serah' => 'Penyerahan Proposal ke Sekolah',
-            'proposal_terima' => 'Proposal Diterima & Disetujui Sekolah',
-        ],
-        'rab' => [
-            'rab_draft' => 'Perhitungan & Penyusunan Draft RAB',
-            'rab_review' => 'Review & Verifikasi RAB oleh BM',
-            'rab_approval' => 'Persetujuan (Approval) Final RAB',
-        ],
-        'po' => [
-            'po_pembuatan' => 'Pembuatan PO',
-            'po_penyerahan' => 'Penyerahan PO ke Sekolah',
-            'po_diterima' => 'PO Diterima dari Sekolah',
-        ],
-        'pelaksanaan' => [
-            'pelaksanaan_persiapan' => 'Persiapan Unit',
-            'pelaksanaan_pengerjaan' => 'Pengerjaan Unit',
-        ],
-        'pengiriman' => [
-            'kirim_packing' => 'Packing & Penjadwalan Armada',
-            'kirim_jalan' => 'Dalam Perjalanan Menuju Sekolah',
-            'kirim_tiba' => 'Barang Tiba di Lokasi Sekolah',
-        ],
-        'bast' => [
-            'bast_periksa' => 'Pemeriksaan Akhir Bersama Pihak Sekolah',
-            'bast_ttd' => 'Penandatanganan BAST oleh Relasi (Sekolah)',
-            'bast_arsip' => 'Serah Terima Selesai & Arsip Final',
-        ],
+    public const REPORT_QUESTIONS = [
+        'Apakah proposal sudah tersampaikan?',
+        'Apakah sekolah sudah membuat ARKAS?',
+        'Apakah barang yang kita tawarkan masuk ke dalam ARKAS sekolah?',
+        'Apakah sudah PO?',
+        'Apakah sudah terkirim barang?',
+        'Apakah sudah terbayar?',
     ];
+
+    /**
+     * Allowed answer labels for each BO monitoring question.
+     *
+     * @var array<int, string>
+     */
+    public const ANSWER_OPTIONS = ['Belum', 'Proses', 'Sudah', 'Kendala'];
 
     /**
      * Return branch offices, program counts, and schools for the selected BO.
@@ -156,64 +139,27 @@ class StatusReportController extends Controller
     }
 
     /**
-     * Update or create a specific stage report for a school.
+     * Update or create the consolidated 6-question status report for a school.
      */
-    public function updateStage(UpdateSchoolStageRequest $request, School $school, string $stageKey): JsonResponse
+    public function updateReport(UpdateSchoolReportRequest $request, School $school): JsonResponse
     {
-        if (! array_key_exists($stageKey, self::STAGE_SUB_STEPS)) {
-            return response()->json([
-                'message' => 'Tahapan progres tidak valid.',
-            ], 422);
-        }
-
         $validated = $request->validated();
 
-        DB::transaction(function () use ($school, $stageKey, $validated): void {
-            $report = SchoolStageReport::query()
-                ->where('school_id', $school->id)
-                ->lockForUpdate()
-                ->first();
+        DB::transaction(function () use ($school, $validated): void {
+            $answers = self::normalizeAnswers($validated['answers'] ?? []);
+            $status = self::deriveSummaryStatus($answers);
 
-            $stagesPayload = is_array($report?->sub_steps) ? $report->sub_steps : [];
-            $entry = self::buildSparseStageEntry(
-                $stageKey,
-                $validated['status'],
-                $validated['tanggal_mulai'] ?: null,
-                $validated['tanggal_selesai'] ?: null,
-                $validated['catatan'] ?? '',
-                $validated['sub_steps'] ?? []
-            );
-
-            if ($entry === null) {
-                unset($stagesPayload[$stageKey]);
+            if ($status === 'belum_mulai') {
+                SchoolStageReport::query()->where('school_id', $school->id)->delete();
             } else {
-                $stagesPayload[$stageKey] = $entry;
-            }
-
-            // Keep stages in canonical order for predictable dashboard JSON inspection.
-            $orderedPayload = [];
-            foreach (array_keys(self::STAGE_SUB_STEPS) as $orderedKey) {
-                if (isset($stagesPayload[$orderedKey]) && is_array($stagesPayload[$orderedKey])) {
-                    $orderedPayload[$orderedKey] = $stagesPayload[$orderedKey];
-                }
-            }
-
-            if ($orderedPayload === []) {
-                $report?->delete();
-            } else {
-                $summary = self::summarizeSchoolStages(
-                    $orderedPayload,
-                    trim((string) ($validated['catatan'] ?? ''))
-                );
-
                 SchoolStageReport::query()->updateOrCreate(
                     ['school_id' => $school->id],
                     [
-                        'status' => $summary['status'],
-                        'tanggal_mulai' => $summary['tanggal_mulai'],
-                        'tanggal_selesai' => $summary['tanggal_selesai'],
-                        'catatan' => $summary['catatan'],
-                        'sub_steps' => $orderedPayload,
+                        'status' => $status,
+                        'tanggal_mulai' => null,
+                        'tanggal_selesai' => null,
+                        'catatan' => '',
+                        'sub_steps' => $answers,
                     ]
                 );
             }
@@ -231,14 +177,14 @@ class StatusReportController extends Controller
     }
 
     /**
-     * Format a school model with its 6 stage reports for the frontend.
+     * Format a school model with its 6-question report for the frontend.
      *
      * @return array<string, mixed>
      */
     private function formatSchool(School $school): array
     {
-        $rawPayload = is_array($school->stageReport?->sub_steps) ? $school->stageReport->sub_steps : [];
-        $stages = self::hydrateStages($rawPayload, includeAllStages: true);
+        $reportModel = $school->stageReport;
+        $rawAnswers = is_array($reportModel?->sub_steps) ? $reportModel->sub_steps : [];
 
         return [
             'id' => (string) $school->id,
@@ -253,7 +199,10 @@ class StatusReportController extends Controller
             'desa' => $school->desa ?? '',
             'jenjang' => $school->jenjang ?? '',
             'updatedAt' => $school->last_reported_at?->format('Y-m-d') ?? '',
-            'stages' => $stages,
+            'report' => [
+                'status' => $reportModel?->status ?? 'belum_mulai',
+                'answers' => self::normalizeAnswers($rawAnswers),
+            ],
         ];
     }
 
@@ -330,7 +279,8 @@ class StatusReportController extends Controller
                 s.desa,
                 s.jenjang,
                 TO_CHAR(s.last_reported_at, 'YYYY-MM-DD') AS updated_at,
-                r.sub_steps AS stage_payload
+                r.status AS report_status,
+                r.sub_steps AS report_answers
             FROM schools s
             LEFT JOIN school_stage_reports r ON r.school_id = s.id
             WHERE s.program = ? AND s.bo_id = ?
@@ -342,10 +292,10 @@ class StatusReportController extends Controller
         $formatted = [];
 
         foreach ($rows as $row) {
-            $rawPayload = is_string($row->stage_payload)
-                ? json_decode($row->stage_payload, true)
+            $rawAnswers = is_string($row->report_answers)
+                ? json_decode($row->report_answers, true)
                 : null;
-            $stages = self::hydrateStages(is_array($rawPayload) ? $rawPayload : [], includeAllStages: false);
+            $hasReport = $row->report_status !== null || is_array($rawAnswers);
 
             $formatted[] = [
                 'id' => (string) $row->id,
@@ -360,7 +310,10 @@ class StatusReportController extends Controller
                 'desa' => $row->desa ?? '',
                 'jenjang' => $row->jenjang ?? '',
                 'updatedAt' => $row->updated_at ?? '',
-                'stages' => $stages === [] ? new stdClass : $stages,
+                'report' => $hasReport ? [
+                    'status' => (string) ($row->report_status ?? 'belum_mulai'),
+                    'answers' => self::normalizeAnswers(is_array($rawAnswers) ? $rawAnswers : []),
+                ] : null,
             ];
         }
 
@@ -368,175 +321,46 @@ class StatusReportController extends Controller
     }
 
     /**
-     * Build a compact sparse stage payload entry, returning null when a stage has no reported data.
+     * Normalize 6 BO monitoring answers into canonical question keys and valid option values.
      *
-     * @param  array<string, mixed>  $rawSubSteps
-     * @return array<string, mixed>|null
-     */
-    public static function buildSparseStageEntry(
-        string $stageKey,
-        string $status,
-        ?string $tanggalMulai,
-        ?string $tanggalSelesai,
-        ?string $catatan,
-        array $rawSubSteps
-    ): ?array {
-        $normalizedSubSteps = self::normalizeSubSteps($stageKey, $rawSubSteps);
-        $cleanStart = trim((string) $tanggalMulai);
-        $cleanEnd = trim((string) $tanggalSelesai);
-        $cleanNote = trim((string) $catatan);
-
-        $hasNonDefaultSubStep = false;
-        foreach ($normalizedSubSteps as $subStatus) {
-            if ($subStatus !== 'belum_mulai') {
-                $hasNonDefaultSubStep = true;
-                break;
-            }
-        }
-
-        if (
-            $status === 'belum_mulai'
-            && $cleanStart === ''
-            && $cleanEnd === ''
-            && $cleanNote === ''
-            && ! $hasNonDefaultSubStep
-        ) {
-            return null;
-        }
-
-        $entry = ['status' => $status];
-
-        if ($cleanStart !== '') {
-            $entry['tanggal_mulai'] = $cleanStart;
-        }
-
-        if ($cleanEnd !== '') {
-            $entry['tanggal_selesai'] = $cleanEnd;
-        }
-
-        if ($cleanNote !== '') {
-            $entry['catatan'] = $cleanNote;
-        }
-
-        $entry['sub_steps'] = $normalizedSubSteps;
-
-        return $entry;
-    }
-
-    /**
-     * Compute overall school summary fields from the consolidated stage payload.
-     *
-     * @param  array<string, array<string, mixed>>  $stagesPayload
-     * @return array{status: string, tanggal_mulai: ?string, tanggal_selesai: ?string, catatan: string}
-     */
-    public static function summarizeSchoolStages(array $stagesPayload, string $preferredNote = ''): array
-    {
-        $completedCount = 0;
-        $hasIssue = false;
-        $hasProgress = false;
-        $minStart = null;
-        $maxEnd = null;
-        $fallbackNote = '';
-
-        foreach (array_keys(self::STAGE_SUB_STEPS) as $stageKey) {
-            $stage = $stagesPayload[$stageKey] ?? null;
-            if (! is_array($stage)) {
-                continue;
-            }
-
-            $stageStatus = (string) ($stage['status'] ?? 'belum_mulai');
-            if ($stageStatus === 'selesai') {
-                $completedCount++;
-                $hasProgress = true;
-            } elseif ($stageStatus === 'kendala') {
-                $hasIssue = true;
-                $hasProgress = true;
-            } elseif ($stageStatus === 'proses') {
-                $hasProgress = true;
-            }
-
-            $start = trim((string) ($stage['tanggal_mulai'] ?? ''));
-            if ($start !== '' && ($minStart === null || $start < $minStart)) {
-                $minStart = $start;
-            }
-
-            $end = trim((string) ($stage['tanggal_selesai'] ?? ''));
-            if ($end !== '' && ($maxEnd === null || $end > $maxEnd)) {
-                $maxEnd = $end;
-            }
-
-            $note = trim((string) ($stage['catatan'] ?? ''));
-            if ($note !== '' && $fallbackNote === '') {
-                $fallbackNote = $note;
-            }
-        }
-
-        $overallStatus = 'belum_mulai';
-        if ($completedCount === count(self::STAGE_SUB_STEPS)) {
-            $overallStatus = 'selesai';
-        } elseif ($hasIssue) {
-            $overallStatus = 'kendala';
-        } elseif ($hasProgress) {
-            $overallStatus = 'proses';
-        }
-
-        return [
-            'status' => $overallStatus,
-            'tanggal_mulai' => $minStart,
-            'tanggal_selesai' => $overallStatus === 'selesai' ? $maxEnd : null,
-            'catatan' => $preferredNote !== '' ? $preferredNote : $fallbackNote,
-        ];
-    }
-
-    /**
-     * Hydrate frontend stage structure from consolidated JSON payload.
-     *
-     * @param  array<string, mixed>  $stagesPayload
-     * @return array<string, array<string, mixed>>
-     */
-    private static function hydrateStages(array $stagesPayload, bool $includeAllStages): array
-    {
-        $stages = [];
-
-        foreach (array_keys(self::STAGE_SUB_STEPS) as $stageKey) {
-            $stageData = $stagesPayload[$stageKey] ?? null;
-            if (! $includeAllStages && ! is_array($stageData)) {
-                continue;
-            }
-
-            $stageArray = is_array($stageData) ? $stageData : [];
-            $rawSubSteps = is_array($stageArray['sub_steps'] ?? null) ? $stageArray['sub_steps'] : [];
-
-            $stages[$stageKey] = [
-                'status' => (string) ($stageArray['status'] ?? 'belum_mulai'),
-                'tanggalMulai' => (string) ($stageArray['tanggal_mulai'] ?? ''),
-                'tanggalSelesai' => (string) ($stageArray['tanggal_selesai'] ?? ''),
-                'catatan' => (string) ($stageArray['catatan'] ?? ''),
-                'subSteps' => self::normalizeSubSteps($stageKey, $rawSubSteps),
-            ];
-        }
-
-        return $stages;
-    }
-
-    /**
-     * Normalize sub-step statuses for a stage into canonical display labels (or legacy keys on rollback).
-     *
-     * @param  array<string, mixed>  $rawSubSteps
+     * @param  array<string, mixed>  $rawAnswers
      * @return array<string, string>
      */
-    public static function normalizeSubSteps(string $stageKey, array $rawSubSteps, bool $toLegacy = false): array
+    public static function normalizeAnswers(array $rawAnswers): array
     {
-        $mapping = self::STAGE_SUB_STEPS[$stageKey] ?? [];
         $normalized = [];
 
-        foreach ($mapping as $legacyKey => $displayLabel) {
-            $value = $rawSubSteps[$displayLabel] ?? $rawSubSteps[$legacyKey] ?? 'belum_mulai';
-            $targetKey = $toLegacy ? $legacyKey : $displayLabel;
-            $normalized[$targetKey] = is_string($value) && $value !== '' ? $value : 'belum_mulai';
+        foreach (self::REPORT_QUESTIONS as $question) {
+            $value = $rawAnswers[$question] ?? 'Belum';
+            $normalized[$question] = in_array($value, self::ANSWER_OPTIONS, true) ? $value : 'Belum';
         }
 
         return $normalized;
+    }
+
+    /**
+     * Derive summary status code from the 6 monitoring question answers.
+     *
+     * @param  array<string, string>  $answers
+     */
+    public static function deriveSummaryStatus(array $answers): string
+    {
+        $values = array_values($answers);
+        $sudahCount = count(array_filter($values, fn (string $val): bool => $val === 'Sudah'));
+
+        if ($sudahCount === count(self::REPORT_QUESTIONS)) {
+            return 'selesai';
+        }
+
+        if (in_array('Kendala', $values, true)) {
+            return 'kendala';
+        }
+
+        if ($sudahCount > 0 || in_array('Proses', $values, true)) {
+            return 'proses';
+        }
+
+        return 'belum_mulai';
     }
 
     /**

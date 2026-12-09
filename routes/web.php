@@ -14,5 +14,5 @@ Route::prefix('api')->group(function (): void {
     Route::get('/report-data', [StatusReportController::class, 'index'])->name('api.report-data');
     Route::get('/schools', [StatusReportController::class, 'schools'])->name('api.schools.index');
     Route::post('/schools', [StatusReportController::class, 'storeSchool'])->name('api.schools.store');
-    Route::put('/schools/{school}/stages/{stageKey}', [StatusReportController::class, 'updateStage'])->name('api.schools.stages.update');
+    Route::put('/schools/{school}/report', [StatusReportController::class, 'updateReport'])->name('api.schools.report.update');
 });

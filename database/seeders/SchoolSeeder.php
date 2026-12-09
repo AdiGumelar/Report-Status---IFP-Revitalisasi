@@ -221,74 +221,31 @@ class SchoolSeeder extends Seeder
 
             $base = Carbon::parse($item['baseDate']);
 
-            $stageKeys = array_keys(StatusReportController::STAGE_SUB_STEPS);
-            $stagesPayload = [];
+            $questions = StatusReportController::REPORT_QUESTIONS;
+            $answers = [];
 
-            foreach ($stageKeys as $index => $stageKey) {
-                $subLabels = array_values(StatusReportController::STAGE_SUB_STEPS[$stageKey]);
+            foreach ($questions as $index => $question) {
                 $stepNum = $index + 1;
-                $startDate = $base->copy()->addDays($index * 6)->toDateString();
-                $endDate = $base->copy()->addDays($index * 6 + 4)->toDateString();
-
                 if ($item['issueStep'] === $stepNum) {
-                    $status = 'kendala';
-                    $tanggalMulai = $startDate;
-                    $tanggalSelesai = null;
-                    $catatan = $item['issueNote'];
+                    $answers[$question] = 'Kendala';
                 } elseif ($stepNum <= $item['completed']) {
-                    $status = 'selesai';
-                    $tanggalMulai = $startDate;
-                    $tanggalSelesai = $endDate;
-                    $catatan = 'Tahap telah diselesaikan dengan baik.';
+                    $answers[$question] = 'Sudah';
                 } elseif ($stepNum === $item['completed'] + 1) {
-                    $status = 'proses';
-                    $tanggalMulai = $startDate;
-                    $tanggalSelesai = null;
-                    $catatan = 'Sedang dalam proses koordinasi dan pelaksanaan.';
+                    $answers[$question] = 'Proses';
                 } else {
-                    $status = 'belum_mulai';
-                    $tanggalMulai = null;
-                    $tanggalSelesai = null;
-                    $catatan = '';
-                }
-
-                $subSteps = [];
-                foreach ($subLabels as $subIdx => $subLabel) {
-                    if ($status === 'selesai') {
-                        $subSteps[$subLabel] = 'selesai';
-                    } elseif ($status === 'proses') {
-                        $subSteps[$subLabel] = $subIdx === 0 ? 'selesai' : ($subIdx === 1 ? 'proses' : 'belum_mulai');
-                    } elseif ($status === 'kendala') {
-                        $subSteps[$subLabel] = $subIdx === 0 ? 'selesai' : ($subIdx === 1 ? 'kendala' : 'belum_mulai');
-                    } else {
-                        $subSteps[$subLabel] = 'belum_mulai';
-                    }
-                }
-
-                $entry = StatusReportController::buildSparseStageEntry(
-                    $stageKey,
-                    $status,
-                    $tanggalMulai,
-                    $tanggalSelesai,
-                    $catatan,
-                    $subSteps
-                );
-
-                if ($entry !== null) {
-                    $stagesPayload[$stageKey] = $entry;
+                    $answers[$question] = 'Belum';
                 }
             }
 
-            if ($stagesPayload !== []) {
-                $summary = StatusReportController::summarizeSchoolStages($stagesPayload);
-
+            $status = StatusReportController::deriveSummaryStatus($answers);
+            if ($status !== 'belum_mulai') {
                 SchoolStageReport::query()->create([
                     'school_id' => $school->id,
-                    'status' => $summary['status'],
-                    'tanggal_mulai' => $summary['tanggal_mulai'],
-                    'tanggal_selesai' => $summary['tanggal_selesai'],
-                    'catatan' => $summary['catatan'],
-                    'sub_steps' => $stagesPayload,
+                    'status' => $status,
+                    'tanggal_mulai' => null,
+                    'tanggal_selesai' => null,
+                    'catatan' => '',
+                    'sub_steps' => $answers,
                 ]);
             }
         }
