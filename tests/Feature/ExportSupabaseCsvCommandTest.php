@@ -33,15 +33,14 @@ class ExportSupabaseCsvCommandTest extends TestCase
     {
         $school = School::query()->firstOrFail();
 
-        $this->putJson("/api/schools/{$school->id}/stages/proposal", [
-            'status' => 'proses',
-            'tanggal_mulai' => '2026-12-08',
-            'tanggal_selesai' => null,
-            'catatan' => 'Export CSV test',
-            'sub_steps' => [
-                'Penyusunan Dokumen Proposal' => 'selesai',
-                'Penyerahan Proposal ke Sekolah' => 'proses',
-                'Proposal Diterima & Disetujui Sekolah' => 'belum_mulai',
+        $this->putJson("/api/schools/{$school->id}/report", [
+            'answers' => [
+                'Apakah proposal sudah tersampaikan?' => 'Sudah',
+                'Apakah sekolah sudah membuat ARKAS?' => 'Proses',
+                'Apakah barang yang kita tawarkan masuk ke dalam ARKAS sekolah?' => 'Belum',
+                'Apakah sudah PO?' => 'Belum',
+                'Apakah sudah terkirim barang?' => 'Belum',
+                'Apakah sudah terbayar?' => 'Belum',
             ],
         ])->assertStatus(200);
 
@@ -66,8 +65,7 @@ class ExportSupabaseCsvCommandTest extends TestCase
             $this->assertFileExists($ifpPart2Csv);
 
             $reportsContent = (string) file_get_contents($reportsCsv);
-            $this->assertStringContainsString('Penyusunan Dokumen Proposal', $reportsContent);
-            $this->assertStringContainsString('Export CSV test', $reportsContent);
+            $this->assertStringContainsString('Apakah proposal sudah tersampaikan?', $reportsContent);
         } finally {
             if (is_dir($exportDir)) {
                 foreach (glob($exportDir.DIRECTORY_SEPARATOR.'*') ?: [] as $file) {

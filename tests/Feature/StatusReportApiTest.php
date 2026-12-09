@@ -50,7 +50,7 @@ class StatusReportApiTest extends TestCase
                 'selectedProgram',
                 'selectedBoId',
                 'schools' => [
-                    ['id', 'code', 'program', 'boId', 'namaSekolah', 'npsn', 'provinsi', 'kota', 'kecamatan', 'desa', 'jenjang', 'stages'],
+                    ['id', 'code', 'program', 'boId', 'namaSekolah', 'npsn', 'provinsi', 'kota', 'kecamatan', 'desa', 'jenjang', 'report'],
                 ],
             ]);
 
@@ -105,7 +105,7 @@ class StatusReportApiTest extends TestCase
         ]);
     }
 
-    public function test_it_stores_a_new_school_and_initializes_six_stages(): void
+    public function test_it_stores_a_new_school_and_initializes_six_questions(): void
     {
         $response = $this->postJson('/api/schools', [
             'program' => 'revitalisasi',
@@ -117,62 +117,57 @@ class StatusReportApiTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('school.namaSekolah', 'SMAN Test Supabase Klaten')
-            ->assertJsonPath('school.boId', 'PKLT');
+            ->assertJsonPath('school.boId', 'PKLT')
+            ->assertJsonPath('school.report.status', 'belum_mulai');
 
-        $stages = $response->json('school.stages');
-        $this->assertCount(6, $stages);
-        $this->assertSame('belum_mulai', $stages['proposal']['status']);
+        $answers = $response->json('school.report.answers');
         $this->assertSame([
-            'Penyusunan Dokumen Proposal' => 'belum_mulai',
-            'Penyerahan Proposal ke Sekolah' => 'belum_mulai',
-            'Proposal Diterima & Disetujui Sekolah' => 'belum_mulai',
-        ], $stages['proposal']['subSteps']);
+            'Apakah proposal sudah tersampaikan?' => 'Belum',
+            'Apakah sekolah sudah membuat ARKAS?' => 'Belum',
+            'Apakah barang yang kita tawarkan masuk ke dalam ARKAS sekolah?' => 'Belum',
+            'Apakah sudah PO?' => 'Belum',
+            'Apakah sudah terkirim barang?' => 'Belum',
+            'Apakah sudah terbayar?' => 'Belum',
+        ], $answers);
 
         $refreshed = $this->getJson('/api/report-data?program=revitalisasi&bo_id=PKLT');
         $refreshed->assertStatus(200)
             ->assertJsonPath('programCounts.revitalisasi', 27762);
     }
 
-    public function test_it_updates_a_stage_report_and_rejects_end_date_before_start_date(): void
+    public function test_it_updates_school_six_question_report_and_rejects_invalid_answers(): void
     {
         $school = School::query()->firstOrFail();
 
-        $invalidResponse = $this->putJson("/api/schools/{$school->id}/stages/po", [
-            'status' => 'selesai',
-            'tanggal_mulai' => '2026-12-10',
-            'tanggal_selesai' => '2026-12-05',
-            'catatan' => 'Tanggal invalid',
-            'sub_steps' => [
-                'Pembuatan PO' => 'selesai',
-                'Penyerahan PO ke Sekolah' => 'selesai',
-                'PO Diterima dari Sekolah' => 'selesai',
+        $invalidAnswerResponse = $this->putJson("/api/schools/{$school->id}/report", [
+            'answers' => [
+                'Apakah proposal sudah tersampaikan?' => 'Batal',
             ],
         ]);
 
-        $invalidResponse->assertStatus(422)
-            ->assertJsonValidationErrors(['tanggal_selesai']);
+        $invalidAnswerResponse->assertStatus(422);
 
-        $validResponse = $this->putJson("/api/schools/{$school->id}/stages/po", [
-            'status' => 'selesai',
-            'tanggal_mulai' => '2026-12-05',
-            'tanggal_selesai' => '2026-12-10',
-            'catatan' => 'PO sudah diterima sekolah',
-            'sub_steps' => [
-                'Pembuatan PO' => 'selesai',
-                'Penyerahan PO ke Sekolah' => 'selesai',
-                'PO Diterima dari Sekolah' => 'selesai',
-            ],
+        $validAnswers = [
+            'Apakah proposal sudah tersampaikan?' => 'Sudah',
+            'Apakah sekolah sudah membuat ARKAS?' => 'Sudah',
+            'Apakah barang yang kita tawarkan masuk ke dalam ARKAS sekolah?' => 'Sudah',
+            'Apakah sudah PO?' => 'Proses',
+            'Apakah sudah terkirim barang?' => 'Belum',
+            'Apakah sudah terbayar?' => 'Belum',
+        ];
+
+        $validResponse = $this->putJson("/api/schools/{$school->id}/report", [
+            'answers' => $validAnswers,
         ]);
 
         $validResponse->assertStatus(200)
-            ->assertJsonPath('school.stages.po.status', 'selesai')
-            ->assertJsonPath('school.stages.po.tanggalMulai', '2026-12-05')
-            ->assertJsonPath('school.stages.po.tanggalSelesai', '2026-12-10');
+            ->assertJsonPath('school.report.status', 'proses');
 
-        $this->assertSame('selesai', $validResponse->json('school.stages.po.subSteps')['PO Diterima dari Sekolah']);
+        $this->assertSame($validAnswers, $validResponse->json('school.report.answers'));
 
         $this->assertDatabaseHas('school_stage_reports', [
             'school_id' => $school->id,
+            'status' => 'proses',
         ]);
 
         $savedReport = SchoolStageReport::query()
@@ -180,47 +175,29 @@ class StatusReportApiTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame(1, SchoolStageReport::query()->where('school_id', $school->id)->count());
-        $this->assertSame('selesai', $savedReport->sub_steps['po']['status'] ?? null);
-        $this->assertSame([
-            'Pembuatan PO' => 'selesai',
-            'Penyerahan PO ke Sekolah' => 'selesai',
-            'PO Diterima dari Sekolah' => 'selesai',
-        ], $savedReport->sub_steps['po']['sub_steps'] ?? null);
+        $this->assertSame($validAnswers, $savedReport->sub_steps);
 
         $slimList = $this->getJson("/api/schools?program={$school->program}&bo_id={$school->bo_id}");
         $slimList->assertStatus(200);
 
         $updatedInList = collect($slimList->json('schools'))->firstWhere('id', $school->id);
         $this->assertNotNull($updatedInList);
-        $this->assertSame('selesai', $updatedInList['stages']['po']['status']);
-        $this->assertSame('selesai', $updatedInList['stages']['po']['subSteps']['PO Diterima dari Sekolah']);
-        $this->assertStringContainsString('"stages":{}', (string) $slimList->getContent());
+        $this->assertSame('proses', $updatedInList['report']['status']);
+        $this->assertSame($validAnswers, $updatedInList['report']['answers']);
+        $this->assertStringContainsString('"report":null', (string) $slimList->getContent());
 
-        // Legacy snake_case sub_steps keys remain backward-compatible and merge into the same 1 row per school.
-        $legacyResponse = $this->putJson("/api/schools/{$school->id}/stages/proposal", [
-            'status' => 'proses',
-            'tanggal_mulai' => '2026-12-06',
-            'tanggal_selesai' => null,
-            'catatan' => 'Kompatibilitas key lama',
-            'sub_steps' => [
-                'proposal_susun' => 'selesai',
-                'proposal_serah' => 'proses',
-                'proposal_terima' => 'belum_mulai',
-            ],
+        // Completing all 6 questions sets summary status to 'selesai'.
+        $completedAnswers = array_fill_keys(array_keys($validAnswers), 'Sudah');
+        $completedResponse = $this->putJson("/api/schools/{$school->id}/report", [
+            'answers' => $completedAnswers,
         ]);
 
-        $legacyResponse->assertStatus(200);
-        $this->assertSame([
-            'Penyusunan Dokumen Proposal' => 'selesai',
-            'Penyerahan Proposal ke Sekolah' => 'proses',
-            'Proposal Diterima & Disetujui Sekolah' => 'belum_mulai',
-        ], $legacyResponse->json('school.stages.proposal.subSteps'));
+        $completedResponse->assertStatus(200)
+            ->assertJsonPath('school.report.status', 'selesai');
 
-        $this->assertSame(1, SchoolStageReport::query()->where('school_id', $school->id)->count());
         $savedReport->refresh();
-        $this->assertSame('proses', $savedReport->status);
-        $this->assertArrayHasKey('proposal', $savedReport->sub_steps);
-        $this->assertArrayHasKey('po', $savedReport->sub_steps);
+        $this->assertSame('selesai', $savedReport->status);
+        $this->assertSame($completedAnswers, $savedReport->sub_steps);
     }
 
     public function test_supabase_health_endpoint_pings_database_and_enforces_token_when_configured(): void
