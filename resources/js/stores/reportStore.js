@@ -1,7 +1,9 @@
 import { reactive, computed } from 'vue';
 import {
     PROGRAMS,
-    MILESTONES,
+    REPORT_QUESTIONS,
+    ANSWER_OPTIONS,
+    ANSWER_META,
     STAGE_STATUSES,
 } from '../data/mockData';
 
@@ -35,63 +37,35 @@ async function apiRequest(url, options = {}) {
 }
 
 export function calculateSchoolProgress(school) {
+    const answers = school.report?.answers || {};
     let totalWeight = 0;
     let completedCount = 0;
     let hasIssue = false;
+    let hasProcess = false;
 
-    for (const milestone of MILESTONES) {
-        const st = school.stages?.[milestone.key] || { status: 'belum_mulai' };
-        const statusMeta = STAGE_STATUSES[st.status] || STAGE_STATUSES.belum_mulai;
+    for (const question of REPORT_QUESTIONS) {
+        const answer = answers[question.key] || 'Belum';
+        const meta = ANSWER_META[answer] || ANSWER_META.Belum;
 
-        if (st.status === 'selesai') {
-            totalWeight += 1;
+        totalWeight += meta.weight;
+        if (answer === 'Sudah') {
             completedCount += 1;
-        } else if (st.subSteps && milestone.subSteps?.length) {
-            const subTotal = milestone.subSteps.reduce((acc, sub) => {
-                const subStatus = st.subSteps[sub.key] || 'belum_mulai';
-                const subMeta = STAGE_STATUSES[subStatus] || STAGE_STATUSES.belum_mulai;
-                return acc + subMeta.weight;
-            }, 0);
-            totalWeight += subTotal / milestone.subSteps.length;
-        } else {
-            totalWeight += statusMeta.weight;
-        }
-
-        if (st.status === 'kendala') {
+        } else if (answer === 'Kendala') {
             hasIssue = true;
+        } else if (answer === 'Proses') {
+            hasProcess = true;
         }
     }
 
-    const active = MILESTONES.find((m) => {
-        const s = school.stages?.[m.key]?.status;
-        return s === 'kendala' || s === 'proses';
-    });
+    const percent = Math.round((totalWeight / REPORT_QUESTIONS.length) * 100);
 
-    let activeMilestone = active;
-    if (!activeMilestone) {
-        if (completedCount === MILESTONES.length) {
-            activeMilestone = MILESTONES[MILESTONES.length - 1];
-        } else {
-            activeMilestone =
-                MILESTONES.find(
-                    (m) => (school.stages?.[m.key]?.status || 'belum_mulai') === 'belum_mulai'
-                ) || MILESTONES[0];
-        }
-    }
-
-    const percent = Math.round((totalWeight / MILESTONES.length) * 100);
-
-    let overallStatus = 'proses';
-    if (completedCount === MILESTONES.length) {
+    let overallStatus = 'belum_mulai';
+    if (completedCount === REPORT_QUESTIONS.length) {
         overallStatus = 'selesai';
     } else if (hasIssue) {
         overallStatus = 'kendala';
-    } else if (
-        completedCount === 0 &&
-        activeMilestone.step === 1 &&
-        school.stages?.proposal?.status === 'belum_mulai'
-    ) {
-        overallStatus = 'belum_mulai';
+    } else if (completedCount > 0 || hasProcess) {
+        overallStatus = 'proses';
     }
 
     return {
@@ -99,7 +73,6 @@ export function calculateSchoolProgress(school) {
         completedCount,
         hasIssue,
         overallStatus,
-        activeMilestone,
     };
 }
 
@@ -265,17 +238,13 @@ export function setProgram(programId) {
     }
 }
 
-export async function updateSchoolStage(schoolId, stageKey, payload) {
+export async function updateSchoolReport(schoolId, payload) {
     state.isSaving = true;
     try {
-        const data = await apiRequest(`/api/schools/${schoolId}/stages/${stageKey}`, {
+        const data = await apiRequest(`/api/schools/${schoolId}/report`, {
             method: 'PUT',
             body: JSON.stringify({
-                status: payload.status,
-                tanggal_mulai: payload.tanggalMulai || null,
-                tanggal_selesai: payload.tanggalSelesai || null,
-                catatan: payload.catatan || '',
-                sub_steps: payload.subSteps || {},
+                answers: payload.answers || {},
             }),
         });
 
@@ -336,7 +305,9 @@ export const useReportStore = () => {
     return {
         state,
         PROGRAMS,
-        MILESTONES,
+        REPORT_QUESTIONS,
+        ANSWER_OPTIONS,
+        ANSWER_META,
         STAGE_STATUSES,
         activeProgramMeta,
         programCounts,
@@ -344,7 +315,7 @@ export const useReportStore = () => {
         loadSchoolsForBo,
         setBranchOffice,
         setProgram,
-        updateSchoolStage,
+        updateSchoolReport,
         addSchoolTarget,
         showToast,
         hideToast,

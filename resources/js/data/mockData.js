@@ -9,7 +9,7 @@ export const PROGRAMS = {
         accentHex: '#0d9488',
         secondaryHex: '#059669',
         description:
-            'Monitoring progres BO mulai dari pengajuan proposal, penyusunan RAB, pelaksanaan pekerjaan, hingga serah terima ke sekolah.',
+            'Monitoring progres BO mulai dari penyampaian proposal, kesiapan ARKAS sekolah, PO, pengiriman barang, hingga pembayaran.',
     },
     ifp: {
         id: 'ifp',
@@ -21,7 +21,7 @@ export const PROGRAMS = {
         accentHex: '#4f46e5',
         secondaryHex: '#2563eb',
         description:
-            'Pelaporan progres pengadaan perangkat IFP tiap BO mulai dari proposal, RAB, PO, pengiriman, hingga BAST sekolah.',
+            'Pelaporan progres pengadaan perangkat IFP tiap BO mulai dari proposal, ARKAS sekolah, PO, pengiriman barang, hingga pembayaran.',
     },
 };
 
@@ -52,76 +52,44 @@ export const STAGE_STATUSES = {
     },
 };
 
-export const MILESTONES = [
+export const ANSWER_OPTIONS = [
+    { value: 'Belum', statusKey: 'belum_mulai', label: 'Belum', icon: 'bi-circle', weight: 0 },
+    { value: 'Proses', statusKey: 'proses', label: 'Proses', icon: 'bi-arrow-repeat', weight: 0.5 },
+    { value: 'Sudah', statusKey: 'selesai', label: 'Sudah', icon: 'bi-check-lg', weight: 1 },
+    { value: 'Kendala', statusKey: 'kendala', label: 'Kendala', icon: 'bi-exclamation-triangle-fill', weight: 0.25 },
+];
+
+export const ANSWER_META = Object.fromEntries(ANSWER_OPTIONS.map((opt) => [opt.value, opt]));
+
+export const REPORT_QUESTIONS = [
     {
         step: 1,
-        key: 'proposal',
-        title: 'Penyerahan Proposal',
-        shortTitle: 'Proposal',
-        icon: 'bi-file-earmark-text',
-        subSteps: [
-            { key: 'Penyusunan Dokumen Proposal', label: 'Penyusunan Dokumen Proposal' },
-            { key: 'Penyerahan Proposal ke Sekolah', label: 'Penyerahan Proposal ke Sekolah' },
-            { key: 'Proposal Diterima & Disetujui Sekolah', label: 'Proposal Diterima & Disetujui Sekolah' },
-        ],
+        key: 'Apakah proposal sudah tersampaikan?',
+        label: 'Apakah proposal sudah tersampaikan?',
     },
     {
         step: 2,
-        key: 'rab',
-        title: 'Penyusunan & Approval RAB',
-        shortTitle: 'RAB',
-        icon: 'bi-calculator',
-        subSteps: [
-            { key: 'Perhitungan & Penyusunan Draft RAB', label: 'Perhitungan & Penyusunan Draft RAB' },
-            { key: 'Review & Verifikasi RAB oleh BM', label: 'Review & Verifikasi RAB oleh BM' },
-            { key: 'Persetujuan (Approval) Final RAB', label: 'Persetujuan (Approval) Final RAB' },
-        ],
+        key: 'Apakah sekolah sudah membuat ARKAS?',
+        label: 'Apakah sekolah sudah membuat ARKAS?',
     },
     {
         step: 3,
-        key: 'po',
-        title: 'PO',
-        shortTitle: 'PO',
-        icon: 'bi-file-earmark-check',
-        subSteps: [
-            { key: 'Pembuatan PO', label: 'Pembuatan PO' },
-            { key: 'Penyerahan PO ke Sekolah', label: 'Penyerahan PO ke Sekolah' },
-            { key: 'PO Diterima dari Sekolah', label: 'PO Diterima dari Sekolah' },
-        ],
+        key: 'Apakah barang yang kita tawarkan masuk ke dalam ARKAS sekolah?',
+        label: 'Apakah barang yang kita tawarkan masuk ke dalam ARKAS sekolah?',
     },
     {
         step: 4,
-        key: 'pelaksanaan',
-        title: 'Pengadaan / Pelaksanaan',
-        shortTitle: 'Pelaksanaan',
-        icon: 'bi-tools',
-        subSteps: [
-            { key: 'Persiapan Unit', label: 'Persiapan Unit' },
-            { key: 'Pengerjaan Unit', label: 'Pengerjaan Unit' },
-        ],
+        key: 'Apakah sudah PO?',
+        label: 'Apakah sudah PO?',
     },
     {
         step: 5,
-        key: 'pengiriman',
-        title: 'Pengiriman ke Sekolah',
-        shortTitle: 'Pengiriman',
-        icon: 'bi-truck',
-        subSteps: [
-            { key: 'Packing & Penjadwalan Armada', label: 'Packing & Penjadwalan Armada' },
-            { key: 'Dalam Perjalanan Menuju Sekolah', label: 'Dalam Perjalanan Menuju Sekolah' },
-            { key: 'Barang Tiba di Lokasi Sekolah', label: 'Barang Tiba di Lokasi Sekolah' },
-        ],
+        key: 'Apakah sudah terkirim barang?',
+        label: 'Apakah sudah terkirim barang?',
     },
     {
         step: 6,
-        key: 'bast',
-        title: 'Barang Diterima Relasi (BAST)',
-        shortTitle: 'Diterima (BAST)',
-        icon: 'bi-patch-check',
-        subSteps: [
-            { key: 'Pemeriksaan Akhir Bersama Pihak Sekolah', label: 'Pemeriksaan Akhir Bersama Pihak Sekolah' },
-            { key: 'Penandatanganan BAST oleh Relasi (Sekolah)', label: 'Penandatanganan BAST oleh Relasi (Sekolah)' },
-            { key: 'Serah Terima Selesai & Arsip Final', label: 'Serah Terima Selesai & Arsip Final' },
-        ],
+        key: 'Apakah sudah terbayar?',
+        label: 'Apakah sudah terbayar?',
     },
 ];

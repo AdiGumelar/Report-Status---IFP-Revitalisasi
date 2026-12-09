@@ -6,32 +6,23 @@ import SearchableSelect from './SearchableSelect.vue';
 
 const {
     state,
-    MILESTONES,
+    REPORT_QUESTIONS,
+    ANSWER_OPTIONS,
+    ANSWER_META,
     STAGE_STATUSES,
     activeProgramMeta,
     loadReportData,
     setBranchOffice,
-    updateSchoolStage,
+    updateSchoolReport,
     showToast,
 } = useReportStore();
 
-const activeStageKey = ref('proposal');
 const showSummaryModal = ref(false);
 
-const stageForm = ref({
+const reportForm = ref({
     status: 'belum_mulai',
-    tanggalMulai: '',
-    tanggalSelesai: '',
-    catatan: '',
-    subSteps: {},
+    answers: {},
 });
-
-const SUB_STATUS_OPTIONS = [
-    { value: 'belum_mulai', shortLabel: 'Belum', icon: 'bi-circle' },
-    { value: 'proses', shortLabel: 'Proses', icon: 'bi-arrow-repeat' },
-    { value: 'selesai', shortLabel: 'Selesai', icon: 'bi-check-lg' },
-    { value: 'kendala', shortLabel: 'Kendala', icon: 'bi-exclamation-triangle-fill' },
-];
 
 const schoolsInSelectedBo = computed(() =>
     state.schools.filter(
@@ -70,181 +61,77 @@ const currentSchoolProgress = computed(() =>
     currentSchool.value ? calculateSchoolProgress(currentSchool.value) : null
 );
 
-const currentMilestoneIndex = computed(() =>
-    MILESTONES.findIndex((m) => m.key === activeStageKey.value)
-);
-
-const currentMilestone = computed(
-    () => MILESTONES[currentMilestoneIndex.value] || MILESTONES[0]
-);
-
 const currentBo = computed(
     () => state.branchOffices.find((b) => b.id === state.selectedBoId) || null
 );
 
-const completedSubStepCount = computed(() => {
-    const subs = currentMilestone.value.subSteps || [];
-    return subs.filter((sub) => stageForm.value.subSteps[sub.key] === 'selesai').length;
-});
+const completedQuestionCount = computed(() =>
+    REPORT_QUESTIONS.filter((q) => reportForm.value.answers[q.key] === 'Sudah').length
+);
 
-function buildDefaultSubSteps(milestone, stageData) {
+function buildDefaultAnswers(reportData) {
     const result = {};
-    (milestone.subSteps || []).forEach((sub) => {
-        result[sub.key] =
-            stageData.subSteps?.[sub.key] ||
-            (stageData.status === 'selesai' ? 'selesai' : 'belum_mulai');
+    REPORT_QUESTIONS.forEach((q) => {
+        result[q.key] = reportData?.answers?.[q.key] || 'Belum';
     });
     return result;
 }
 
-function syncFormFromSchool() {
-    if (!currentSchool.value) return;
-    const stageData = currentSchool.value.stages?.[activeStageKey.value] || {};
-    stageForm.value = {
-        status: stageData.status || 'belum_mulai',
-        tanggalMulai: stageData.tanggalMulai || '',
-        tanggalSelesai: stageData.tanggalSelesai || '',
-        catatan: stageData.catatan || '',
-        subSteps: buildDefaultSubSteps(currentMilestone.value, stageData),
-    };
+function computeSummaryStatus(answers) {
+    const values = REPORT_QUESTIONS.map((q) => answers[q.key] || 'Belum');
+    if (values.every((v) => v === 'Sudah')) return 'selesai';
+    if (values.some((v) => v === 'Kendala')) return 'kendala';
+    if (values.some((v) => v === 'Proses' || v === 'Sudah')) return 'proses';
+    return 'belum_mulai';
 }
 
-// School list reloads dynamically on BO/program changes via setBranchOffice / setProgram
+function syncFormFromSchool() {
+    if (!currentSchool.value) return;
+    const reportData = currentSchool.value.report || {};
+    const answers = buildDefaultAnswers(reportData);
+    reportForm.value = {
+        status: reportData.status || computeSummaryStatus(answers),
+        answers,
+    };
+}
 
 watch(
     () => currentSchool.value?.id,
     () => {
         if (currentSchool.value) {
-            const prog = calculateSchoolProgress(currentSchool.value);
-            activeStageKey.value = prog.activeMilestone.key;
             syncFormFromSchool();
         }
     },
     { immediate: true }
 );
 
-watch(activeStageKey, () => {
-    syncFormFromSchool();
-});
-
-watch(
-    () => stageForm.value.tanggalMulai,
-    (newStart) => {
-        if (newStart && stageForm.value.tanggalSelesai && stageForm.value.tanggalSelesai < newStart) {
-            stageForm.value.tanggalSelesai = newStart;
-        }
-    }
-);
-
-function handleEndDateChange() {
-    if (
-        stageForm.value.tanggalMulai &&
-        stageForm.value.tanggalSelesai &&
-        stageForm.value.tanggalSelesai < stageForm.value.tanggalMulai
-    ) {
-        stageForm.value.tanggalSelesai = stageForm.value.tanggalMulai;
-        showToast(
-            'Tanggal Tidak Valid',
-            'Tanggal Selesai tidak boleh sebelum Tanggal Mulai.',
-            'warning'
-        );
-    }
+function setAnswer(questionKey, answerValue) {
+    reportForm.value.answers[questionKey] = answerValue;
+    reportForm.value.status = computeSummaryStatus(reportForm.value.answers);
 }
 
-function applyAutoDatesForStatus(statusVal) {
-    const today = new Date().toISOString().slice(0, 10);
-    if (statusVal !== 'belum_mulai' && !stageForm.value.tanggalMulai) {
-        stageForm.value.tanggalMulai = today;
-    }
-    if (statusVal === 'selesai' && !stageForm.value.tanggalSelesai) {
-        const start = stageForm.value.tanggalMulai;
-        stageForm.value.tanggalSelesai = start && start > today ? start : today;
-    }
-    if (statusVal !== 'selesai') {
-        stageForm.value.tanggalSelesai = '';
-    }
+function getAnswerStatusClass(answerValue) {
+    return ANSWER_META[answerValue]?.statusKey || 'belum_mulai';
 }
 
-function setSubStepStatus(subKey, statusVal) {
-    stageForm.value.subSteps[subKey] = statusVal;
-
-    const subs = currentMilestone.value.subSteps || [];
-    const values = subs.map((s) => stageForm.value.subSteps[s.key] || 'belum_mulai');
-
-    let nextStageStatus = 'belum_mulai';
-    if (values.every((v) => v === 'selesai')) {
-        nextStageStatus = 'selesai';
-    } else if (values.some((v) => v === 'kendala')) {
-        nextStageStatus = 'kendala';
-    } else if (values.some((v) => v === 'proses' || v === 'selesai')) {
-        nextStageStatus = 'proses';
-    }
-
-    stageForm.value.status = nextStageStatus;
-    applyAutoDatesForStatus(nextStageStatus);
-}
-
-function getSubProgressLabel(school, milestone) {
-    const stageData = school.stages?.[milestone.key];
-    const subs = milestone.subSteps || [];
-    if (!stageData || subs.length === 0) {
-        return STAGE_STATUSES[stageData?.status || 'belum_mulai'].label;
-    }
-    const done = subs.filter((sub) => stageData.subSteps?.[sub.key] === 'selesai').length;
-    if (stageData.status === 'selesai') {
-        return `${subs.length}/${subs.length} Selesai`;
-    }
-    if (done > 0 || stageData.status === 'proses' || stageData.status === 'kendala') {
-        return `${done}/${subs.length} • ${STAGE_STATUSES[stageData.status].label}`;
-    }
-    return 'Belum Mulai';
-}
-
-function goPrevStage() {
-    if (currentMilestoneIndex.value > 0) {
-        activeStageKey.value = MILESTONES[currentMilestoneIndex.value - 1].key;
-    }
-}
-
-async function saveCurrentStage(goNext = false) {
+async function saveReport(openSummary = false) {
     if (!currentSchool.value) return;
 
-    if (
-        stageForm.value.tanggalMulai &&
-        stageForm.value.tanggalSelesai &&
-        stageForm.value.tanggalSelesai < stageForm.value.tanggalMulai
-    ) {
-        showToast(
-            'Tanggal Tidak Valid',
-            'Tanggal Selesai tidak boleh lebih awal dari Tanggal Mulai.',
-            'warning'
-        );
-        return;
-    }
-
-    const ok = await updateSchoolStage(currentSchool.value.id, activeStageKey.value, {
-        status: stageForm.value.status,
-        tanggalMulai: stageForm.value.tanggalMulai,
-        tanggalSelesai: stageForm.value.tanggalSelesai,
-        catatan: stageForm.value.catatan,
-        subSteps: { ...stageForm.value.subSteps },
+    const ok = await updateSchoolReport(currentSchool.value.id, {
+        answers: { ...reportForm.value.answers },
     });
 
     if (!ok) return;
 
+    syncFormFromSchool();
     showToast(
         'Laporan Tersimpan',
-        `${currentSchool.value.namaSekolah} — Tahap "${currentMilestone.value.title}" berhasil disimpan.`
+        `Status progres "${currentSchool.value.namaSekolah}" berhasil disimpan.`
     );
 
-    if (goNext && currentMilestoneIndex.value < MILESTONES.length - 1) {
-        activeStageKey.value = MILESTONES[currentMilestoneIndex.value + 1].key;
+    if (openSummary) {
+        showSummaryModal.value = true;
     }
-}
-
-function handleSelectStageFromModal(stageKey) {
-    activeStageKey.value = stageKey;
-    showSummaryModal.value = false;
 }
 </script>
 
@@ -317,7 +204,7 @@ function handleSelectStageFromModal(stageKey) {
                     <div class="col-md-4">
                         <div class="d-flex justify-content-between align-items-center small mb-1">
                             <span class="text-secondary fw-medium">
-                                {{ currentSchoolProgress.completedCount }}/{{ MILESTONES.length }} Tahap Selesai
+                                {{ currentSchoolProgress.completedCount }}/{{ REPORT_QUESTIONS.length }} Sudah
                             </span>
                             <span class="fw-bold text-program">{{ currentSchoolProgress.percent }}%</span>
                         </div>
@@ -376,198 +263,100 @@ function handleSelectStageFromModal(stageKey) {
             </p>
         </section>
 
-        <template v-else>
-            <!-- BLOK 2: Horizontal Stepper 6 Tahapan -->
-            <section class="modern-card p-4">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <h6 class="fw-bold mb-0">2. Pilih Tahapan Progres</h6>
-                    <span class="small text-muted">Klik salah satu tahap untuk mengisi rincian status</span>
+        <!-- BLOK 2: Form Checklist 6 Pertanyaan -->
+        <section v-else class="modern-card p-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pb-3 mb-4 border-bottom">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="stage-icon-box bg-program-soft">
+                        <i class="bi bi-clipboard2-check"></i>
+                    </div>
+                    <div>
+                        <div class="small fw-bold text-program text-uppercase">
+                            Status Report Sekolah
+                        </div>
+                        <h5 class="fw-bold mb-0">2. Pilih Jawaban Status Sekolah</h5>
+                    </div>
                 </div>
 
-                <div class="stepper-grid">
-                    <button
-                        v-for="m in MILESTONES"
-                        :key="m.key"
-                        type="button"
-                        class="step-pill-card"
-                        :class="{ 'is-selected': activeStageKey === m.key }"
-                        @click="activeStageKey = m.key"
-                    >
-                        <span
-                            class="step-number-circle"
-                            :class="'step-badge-' + (currentSchool.stages?.[m.key]?.status || 'belum_mulai')"
-                        >
-                            <i
-                                v-if="currentSchool.stages?.[m.key]?.status === 'selesai'"
-                                class="bi bi-check-lg"
-                            ></i>
-                            <i
-                                v-else-if="currentSchool.stages?.[m.key]?.status === 'kendala'"
-                                class="bi bi-exclamation-lg"
-                            ></i>
-                            <span v-else>{{ m.step }}</span>
-                        </span>
+                <span
+                    class="status-pill"
+                    :class="'status-pill-' + reportForm.status"
+                >
+                    <i :class="STAGE_STATUSES[reportForm.status].icon"></i>
+                    {{ STAGE_STATUSES[reportForm.status].label }}
+                </span>
+            </div>
 
-                        <div class="min-w-0">
-                            <div class="fw-semibold small text-dark text-truncate">
-                                {{ m.shortTitle }}
+            <form @submit.prevent="saveReport(false)">
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <label class="form-label-clean mb-0">
+                            Daftar Pertanyaan Progres ({{ REPORT_QUESTIONS.length }} Item)
+                        </label>
+                        <span class="small text-program fw-semibold">
+                            {{ completedQuestionCount }}/{{ REPORT_QUESTIONS.length }} Sudah
+                        </span>
+                    </div>
+
+                    <div class="substep-list">
+                        <div
+                            v-for="q in REPORT_QUESTIONS"
+                            :key="q.key"
+                            class="substep-row"
+                            :class="'is-' + getAnswerStatusClass(reportForm.answers[q.key] || 'Belum')"
+                        >
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge text-bg-light border rounded-pill">{{ q.step }}</span>
+                                <span class="small fw-medium text-dark">{{ q.label }}</span>
                             </div>
-                            <div class="text-muted text-truncate" style="font-size: 0.72rem;">
-                                {{ getSubProgressLabel(currentSchool, m) }}
+
+                            <div class="substep-btn-group">
+                                <button
+                                    v-for="opt in ANSWER_OPTIONS"
+                                    :key="opt.value"
+                                    type="button"
+                                    class="substep-mini-btn"
+                                    :class="
+                                        (reportForm.answers[q.key] || 'Belum') === opt.value
+                                            ? 'active-' + opt.statusKey
+                                            : ''
+                                    "
+                                    @click="setAnswer(q.key, opt.value)"
+                                >
+                                    <i :class="opt.icon"></i>
+                                    <span>{{ opt.label }}</span>
+                                </button>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Footer Aksi -->
+                <div class="d-flex flex-wrap justify-content-end gap-2 pt-3 border-top">
+                    <button
+                        type="submit"
+                        class="btn btn-outline-program rounded-3 px-4"
+                        :disabled="state.isSaving"
+                    >
+                        <span v-if="state.isSaving" class="spinner-border spinner-border-sm me-1"></span>
+                        <i v-else class="bi bi-save me-1"></i>Simpan Jawaban
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-program rounded-3 px-4"
+                        :disabled="state.isSaving"
+                        @click="saveReport(true)"
+                    >
+                        <i class="bi bi-check2-all me-1"></i>Simpan &amp; Lihat Ringkasan
                     </button>
                 </div>
-            </section>
+            </form>
+        </section>
 
-            <!-- BLOK 3: Form Detail Tahap Terpilih -->
-            <section class="modern-card p-4">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 pb-3 mb-4 border-bottom">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="stage-icon-box bg-program-soft">
-                            <i :class="currentMilestone.icon"></i>
-                        </div>
-                        <div>
-                            <div class="small fw-bold text-program text-uppercase">
-                                Tahap {{ currentMilestone.step }} dari {{ MILESTONES.length }}
-                            </div>
-                            <h5 class="fw-bold mb-0">{{ currentMilestone.title }}</h5>
-                        </div>
-                    </div>
-
-                    <span
-                        class="status-pill"
-                        :class="'status-pill-' + stageForm.status"
-                    >
-                        <i :class="STAGE_STATUSES[stageForm.status].icon"></i>
-                        {{ STAGE_STATUSES[stageForm.status].label }}
-                    </span>
-                </div>
-
-                <form @submit.prevent="saveCurrentStage(false)">
-                    <!-- Rincian Status -->
-                    <div class="mb-4">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <label class="form-label-clean mb-0">
-                                Rincian Status
-                            </label>
-                            <span class="small text-program fw-semibold">
-                                {{ completedSubStepCount }}/{{ currentMilestone.subSteps.length }} Selesai
-                            </span>
-                        </div>
-
-                        <div class="substep-list">
-                            <div
-                                v-for="(sub, idx) in currentMilestone.subSteps"
-                                :key="sub.key"
-                                class="substep-row"
-                                :class="'is-' + (stageForm.subSteps[sub.key] || 'belum_mulai')"
-                            >
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="badge text-bg-light border rounded-pill">{{ idx + 1 }}</span>
-                                    <span class="small fw-medium text-dark">{{ sub.label }}</span>
-                                </div>
-
-                                <div class="substep-btn-group">
-                                    <button
-                                        v-for="opt in SUB_STATUS_OPTIONS"
-                                        :key="opt.value"
-                                        type="button"
-                                        class="substep-mini-btn"
-                                        :class="
-                                            (stageForm.subSteps[sub.key] || 'belum_mulai') === opt.value
-                                                ? 'active-' + opt.value
-                                                : ''
-                                        "
-                                        @click="setSubStepStatus(sub.key, opt.value)"
-                                    >
-                                        <i :class="opt.icon"></i>
-                                        <span>{{ opt.shortLabel }}</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Tanggal Mulai & Tanggal Selesai -->
-                    <div class="row g-3 mb-4">
-                        <div class="col-md-6">
-                            <label class="form-label-clean d-block">Tanggal Mulai</label>
-                            <input v-model="stageForm.tanggalMulai" type="date" class="form-control rounded-3" />
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-clean d-block">Tanggal Selesai</label>
-                            <input
-                                v-model="stageForm.tanggalSelesai"
-                                type="date"
-                                :min="stageForm.tanggalMulai || undefined"
-                                class="form-control rounded-3"
-                                @change="handleEndDateChange"
-                            />
-                        </div>
-                    </div>
-
-                    <!-- Catatan -->
-                    <div class="mb-4">
-                        <label class="form-label-clean d-block">Catatan</label>
-                        <textarea
-                            v-model="stageForm.catatan"
-                            rows="3"
-                            class="form-control rounded-3"
-                            placeholder="Tuliskan catatan progres atau kendala pada tahap ini..."
-                        ></textarea>
-                    </div>
-
-                    <!-- Footer Aksi -->
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
-                        <button
-                            type="button"
-                            class="btn btn-light border rounded-3 px-3"
-                            :disabled="currentMilestoneIndex === 0 || state.isSaving"
-                            @click="goPrevStage"
-                        >
-                            <i class="bi bi-arrow-left me-1"></i>Tahap Sebelumnya
-                        </button>
-
-                        <div class="d-flex flex-wrap gap-2 ms-auto">
-                            <button
-                                type="submit"
-                                class="btn btn-outline-program rounded-3 px-3"
-                                :disabled="state.isSaving"
-                            >
-                                <span v-if="state.isSaving" class="spinner-border spinner-border-sm me-1"></span>
-                                <i v-else class="bi bi-save me-1"></i>Simpan Tahap Ini
-                            </button>
-                            <button
-                                v-if="currentMilestone.step < MILESTONES.length"
-                                type="button"
-                                class="btn btn-program rounded-3 px-4"
-                                :disabled="state.isSaving"
-                                @click="saveCurrentStage(true)"
-                            >
-                                Simpan &amp; Lanjut Tahap {{ currentMilestone.step + 1 }}
-                                <i class="bi bi-arrow-right ms-1"></i>
-                            </button>
-                            <button
-                                v-else
-                                type="button"
-                                class="btn btn-program rounded-3 px-4"
-                                :disabled="state.isSaving"
-                                @click="saveCurrentStage(false).then(() => { showSummaryModal = true; })"
-                            >
-                                <i class="bi bi-check2-all me-1"></i>Simpan &amp; Lihat Ringkasan
-                            </button>
-                        </div>
-                    </div>
-                </form>
-            </section>
-        </template>
-
-        <!-- Modal Ringkasan Tahapan -->
+        <!-- Modal Ringkasan Status -->
         <SchoolDetailModal
             :school="showSummaryModal ? currentSchool : null"
             @close="showSummaryModal = false"
-            @select-stage="handleSelectStageFromModal"
         />
     </div>
 </template>

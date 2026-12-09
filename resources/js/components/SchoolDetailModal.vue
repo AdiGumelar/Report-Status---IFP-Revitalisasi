@@ -9,9 +9,9 @@ const props = defineProps({
     },
 });
 
-const emit = defineEmits(['close', 'select-stage']);
+const emit = defineEmits(['close']);
 
-const { state, MILESTONES, STAGE_STATUSES, PROGRAMS } = useReportStore();
+const { state, REPORT_QUESTIONS, ANSWER_META, PROGRAMS } = useReportStore();
 
 const progress = computed(() => (props.school ? calculateSchoolProgress(props.school) : null));
 const boInfo = computed(() =>
@@ -19,10 +19,15 @@ const boInfo = computed(() =>
 );
 const programInfo = computed(() => (props.school ? PROGRAMS[props.school.program] : null));
 
-function getMarkerClass(status) {
-    if (status === 'selesai') return 'bg-success text-white';
-    if (status === 'proses') return 'bg-primary text-white';
-    if (status === 'kendala') return 'bg-danger text-white';
+function getAnswerMeta(questionKey) {
+    const answer = props.school?.report?.answers?.[questionKey] || 'Belum';
+    return ANSWER_META[answer] || ANSWER_META.Belum;
+}
+
+function getMarkerClass(statusKey) {
+    if (statusKey === 'selesai') return 'bg-success text-white';
+    if (statusKey === 'proses') return 'bg-primary text-white';
+    if (statusKey === 'kendala') return 'bg-danger text-white';
     return 'bg-light text-secondary border';
 }
 </script>
@@ -46,7 +51,7 @@ function getMarkerClass(status) {
                             <span class="badge text-bg-light border rounded-pill">
                                 {{ boInfo ? `${boInfo.id} - ${boInfo.name}` : school.boId }}
                             </span>
-                            <span class="text-muted small">NPSN: {{ school.npsn }}</span>
+                            <span v-if="school.npsn" class="text-muted small">NPSN: {{ school.npsn }}</span>
                         </div>
                         <h5 class="modal-title fw-bold mb-0">{{ school.namaSekolah }}</h5>
                     </div>
@@ -57,7 +62,7 @@ function getMarkerClass(status) {
                     <div class="p-3 rounded-3 bg-light border mb-4">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <span class="small fw-semibold text-secondary">
-                                Ringkasan Progres ({{ progress.completedCount }}/{{ MILESTONES.length }} Tahap Selesai)
+                                Ringkasan Progres ({{ progress.completedCount }}/{{ REPORT_QUESTIONS.length }} Sudah)
                             </span>
                             <span class="fw-bold text-program">{{ progress.percent }}%</span>
                         </div>
@@ -71,78 +76,34 @@ function getMarkerClass(status) {
                     </div>
 
                     <div class="mt-2">
-                        <div v-for="m in MILESTONES" :key="m.key" class="timeline-item">
+                        <div v-for="q in REPORT_QUESTIONS" :key="q.key" class="timeline-item">
                             <div
                                 class="timeline-marker"
-                                :class="getMarkerClass(school.stages?.[m.key]?.status)"
+                                :class="getMarkerClass(getAnswerMeta(q.key).statusKey)"
                             >
                                 <i
-                                    v-if="school.stages?.[m.key]?.status === 'selesai'"
+                                    v-if="getAnswerMeta(q.key).value === 'Sudah'"
                                     class="bi bi-check-lg"
                                 ></i>
                                 <i
-                                    v-else-if="school.stages?.[m.key]?.status === 'kendala'"
+                                    v-else-if="getAnswerMeta(q.key).value === 'Kendala'"
                                     class="bi bi-exclamation-lg"
                                 ></i>
-                                <span v-else>{{ m.step }}</span>
+                                <span v-else>{{ q.step }}</span>
                             </div>
 
                             <div class="card border rounded-3 shadow-none">
                                 <div class="card-body p-3">
                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                        <div>
-                                            <div class="fw-semibold small">{{ m.step }}. {{ m.title }}</div>
-                                        </div>
-                                        <div class="d-flex align-items-center gap-2">
-                                            <span
-                                                class="status-pill"
-                                                :class="'status-pill-' + (school.stages?.[m.key]?.status || 'belum_mulai')"
-                                            >
-                                                <i :class="STAGE_STATUSES[school.stages?.[m.key]?.status || 'belum_mulai'].icon"></i>
-                                                {{ STAGE_STATUSES[school.stages?.[m.key]?.status || 'belum_mulai'].label }}
-                                            </span>
-                                            <button
-                                                type="button"
-                                                class="btn btn-sm btn-outline-program rounded-3"
-                                                @click="emit('select-stage', m.key)"
-                                            >
-                                                Isi
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <!-- Sub-Tahapan Badges -->
-                                    <div v-if="m.subSteps?.length" class="d-flex flex-wrap gap-1 mt-2 pt-2 border-top">
+                                        <div class="fw-semibold small">{{ q.step }}. {{ q.label }}</div>
                                         <span
-                                            v-for="sub in m.subSteps"
-                                            :key="sub.key"
-                                            class="status-pill py-0 px-2"
-                                            style="font-size: 0.7rem;"
-                                            :class="'status-pill-' + (school.stages?.[m.key]?.subSteps?.[sub.key] || 'belum_mulai')"
+                                            class="status-pill"
+                                            :class="'status-pill-' + getAnswerMeta(q.key).statusKey"
                                         >
-                                            <i :class="STAGE_STATUSES[school.stages?.[m.key]?.subSteps?.[sub.key] || 'belum_mulai'].icon"></i>
-                                            {{ sub.label }}
+                                            <i :class="getAnswerMeta(q.key).icon"></i>
+                                            {{ getAnswerMeta(q.key).label }}
                                         </span>
                                     </div>
-
-                                    <div
-                                        v-if="school.stages?.[m.key]?.tanggalMulai || school.stages?.[m.key]?.tanggalSelesai"
-                                        class="mt-2 pt-2 border-top small text-secondary"
-                                    >
-                                        <i class="bi bi-calendar3 me-1 text-muted"></i>
-                                        <span>
-                                            Mulai: <strong class="text-dark">{{ school.stages?.[m.key]?.tanggalMulai || '-' }}</strong>
-                                            <span class="mx-2">•</span>
-                                            Selesai: <strong class="text-dark">{{ school.stages?.[m.key]?.tanggalSelesai || '-' }}</strong>
-                                        </span>
-                                    </div>
-
-                                    <p
-                                        v-if="school.stages?.[m.key]?.catatan"
-                                        class="mb-0 mt-2 small bg-light rounded-2 p-2 text-secondary"
-                                    >
-                                        {{ school.stages?.[m.key]?.catatan }}
-                                    </p>
                                 </div>
                             </div>
                         </div>
